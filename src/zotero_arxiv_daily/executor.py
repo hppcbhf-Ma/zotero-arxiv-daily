@@ -4,6 +4,8 @@ from omegaconf import DictConfig, ListConfig
 from .utils import glob_match
 from .retriever import get_retriever_cls
 from .protocol import CorpusPaper
+from .digest import MAX_PAPERS, combine_scores, deduplicate
+from .retriever.arxiv_retriever import extract_full_text
 import random
 from datetime import datetime
 from .reranker import get_reranker_cls
@@ -94,7 +96,7 @@ class Executor:
         corpus = self.fetch_zotero_corpus()
         corpus = self.filter_corpus(corpus)
         if len(corpus) == 0:
-            logger.error(f"No zotero papers found. Please check your zotero settings:\n{self.config.zotero}")
+            logger.error("No Zotero papers with abstracts matched your Zotero settings.")
             return
         all_papers = []
         for source, retriever in self.retrievers.items():
@@ -106,17 +108,36 @@ class Executor:
             logger.info(f"Retrieved {len(papers)} {source} papers")
             all_papers.extend(papers)
         logger.info(f"Total {len(all_papers)} papers retrieved from all sources")
+        digest = self.config.executor.get("digest", False)
+        preview = self.config.executor.get("preview", False)
+        if digest:
+            all_papers = deduplicate(all_papers)
         reranked_papers = []
         if len(all_papers) > 0:
             logger.info("Reranking papers...")
             reranked_papers = self.reranker.rerank(all_papers, corpus)
-            reranked_papers = reranked_papers[:self.config.executor.max_paper_num]
-            logger.info("Generating TLDR and affiliations...")
-            for p in tqdm(reranked_papers):
-                p.generate_tldr(self.openai_client, self.config.llm)
-                p.generate_affiliations(self.openai_client, self.config.llm)
+            limit = self.config.executor.max_paper_num
+            if digest:
+                reranked_papers = combine_scores(reranked_papers)
+                limit = max(0, min(limit, MAX_PAPERS))
+            reranked_papers = reranked_papers[:limit]
+            logger.info(f"Selected {len(reranked_papers)} papers.")
+            if not preview:
+                logger.info("Generating TLDR and affiliations...")
+                for p in tqdm(reranked_papers):
+                    if p.arxiv_record is not None:
+                        p.full_text = extract_full_text(p.arxiv_record)
+                    p.generate_tldr(self.openai_client, self.config.llm)
+                    p.generate_affiliations(self.openai_client, self.config.llm)
         elif not self.config.executor.send_empty:
             logger.info("No new papers found. No email will be sent.")
+            return
+        if preview:
+            by_source = {
+                source: sum(p.source == source for p in reranked_papers)
+                for source in self.retrievers
+            }
+            logger.info(f"Preview complete. Selected papers by source: {by_source}")
             return
         logger.info("Sending email...")
         email_content = render_email(reranked_papers)

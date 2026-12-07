@@ -2,9 +2,10 @@ from .base import BaseRetriever, register_retriever
 import arxiv
 from arxiv import Result as ArxivResult
 from ..protocol import Paper
+from ..digest import digest_window
 from ..utils import extract_markdown_from_pdf, extract_tex_code_from_tar
 import calendar
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import multiprocessing
 import os
 from queue import Empty
@@ -214,6 +215,30 @@ class ArxivRetriever(BaseRetriever):
         if self.config.source.arxiv.category is None:
             raise ValueError("category must be specified for arxiv.")
 
+    def _retrieve_digest_papers(self) -> list[ArxivResult]:
+        start, end = digest_window()
+        last_day = end - timedelta(days=1)
+        categories = set(self.retriever_config.category)
+        category_query = " OR ".join(f"cat:{category}" for category in sorted(categories))
+        date_query = f"submittedDate:[{start:%Y%m%d}0000 TO {last_day:%Y%m%d}2359]"
+        search = arxiv.Search(
+            query=f"({category_query}) AND {date_query}",
+            sort_by=arxiv.SortCriterion.SubmittedDate,
+        )
+        client = arxiv.Client(page_size=500, delay_seconds=3, num_retries=4)
+        include_cross_list = self.retriever_config.get("include_cross_list", False)
+        logger.info(f"arXiv submission window (UTC): {start} to {end} exclusive")
+        return [
+            result for result in client.results(search)
+            if start <= result.published.astimezone(timezone.utc).date() < end
+            and (include_cross_list or result.primary_category in categories)
+        ]
+
+    def retrieve_papers(self) -> list[Paper]:
+        if not self.config.executor.get("digest", False):
+            return super().retrieve_papers()
+        return [self.convert_to_paper(item) for item in self._retrieve_digest_papers()]
+
     def _retrieve_raw_papers(self) -> list[ArxivResult]:
         query = '+'.join(self.config.source.arxiv.category)
         include_cross_list = self.config.source.arxiv.get("include_cross_list", False)
@@ -282,11 +307,7 @@ class ArxivRetriever(BaseRetriever):
         authors = [a.name for a in raw_paper.authors]
         abstract = raw_paper.summary
         pdf_url = raw_paper.pdf_url
-        full_text = extract_text_from_tar(raw_paper)
-        if full_text is None:
-            full_text = extract_text_from_html(raw_paper)
-        if full_text is None:
-            full_text = extract_text_from_pdf(raw_paper)
+        digest = self.config.executor.get("digest", False)
         return Paper(
             source=self.name,
             title=title,
@@ -294,8 +315,14 @@ class ArxivRetriever(BaseRetriever):
             abstract=abstract,
             url=raw_paper.entry_id,
             pdf_url=pdf_url,
-            full_text=full_text,
+            full_text=None if digest else extract_full_text(raw_paper),
+            doi=raw_paper.doi,
+            arxiv_record=raw_paper if digest else None,
         )
+
+
+def extract_full_text(paper: ArxivResult) -> str | None:
+    return extract_text_from_tar(paper) or extract_text_from_html(paper) or extract_text_from_pdf(paper)
 
 
 def extract_text_from_html(paper: ArxivResult) -> str | None:

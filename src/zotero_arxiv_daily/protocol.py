@@ -1,11 +1,14 @@
 from dataclasses import dataclass
-from typing import Optional, TypeVar
+from typing import Optional, TypeVar, TYPE_CHECKING
 from datetime import datetime
 import re
 import tiktoken
 from openai import OpenAI
 from loguru import logger
 import json
+if TYPE_CHECKING:
+    from arxiv import Result as ArxivResult
+
 RawPaperItem = TypeVar('RawPaperItem')
 
 
@@ -48,6 +51,11 @@ class Paper:
     tldr: Optional[str] = None
     affiliations: Optional[list[str]] = None
     score: Optional[float] = None
+    doi: str | None = None
+    journal: str | None = None
+    impact_factor: float | None = None
+    digest_score: float | None = None
+    arxiv_record: Optional["ArxivResult"] = None
 
     def _generate_tldr_with_llm(self, openai_client:OpenAI,llm_params:dict) -> str:
         lang = llm_params.get('language', 'English')

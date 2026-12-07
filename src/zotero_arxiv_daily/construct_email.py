@@ -1,5 +1,7 @@
 from .protocol import Paper
 import math
+from html import escape
+from .digest import JIF_YEAR
 
 
 framework = """
@@ -52,12 +54,13 @@ def get_empty_html():
   """
   return block_template
 
-def get_block_html(title:str, authors:str, rate:str, tldr:str, pdf_url:str, affiliations:str=None):
+def get_block_html(title:str, authors:str, rate:str, tldr:str, pdf_url:str, affiliations:str=None, *, source_details: str = "", link_label: str = "PDF"):
     block_template = """
     <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-family: Arial, sans-serif; border: 1px solid #ddd; border-radius: 8px; padding: 16px; background-color: #f9f9f9;">
     <tr>
         <td style="font-size: 20px; font-weight: bold; color: #333;">
             {title}
+            {source_details}
         </td>
     </tr>
     <tr>
@@ -80,12 +83,17 @@ def get_block_html(title:str, authors:str, rate:str, tldr:str, pdf_url:str, affi
 
     <tr>
         <td style="padding: 8px 0;">
-            <a href="{pdf_url}" style="display: inline-block; text-decoration: none; font-size: 14px; font-weight: bold; color: #fff; background-color: #d9534f; padding: 8px 16px; border-radius: 4px;">PDF</a>
+            <a href="{pdf_url}" style="display: inline-block; text-decoration: none; font-size: 14px; font-weight: bold; color: #fff; background-color: #d9534f; padding: 8px 16px; border-radius: 4px;">{link_label}</a>
         </td>
     </tr>
 </table>
 """
-    return block_template.format(title=title, authors=authors,rate=rate, tldr=tldr, pdf_url=pdf_url, affiliations=affiliations)
+    return block_template.format(
+        title=escape(title), authors=escape(authors), rate=rate,
+        tldr=escape(tldr or ""), pdf_url=escape(pdf_url or ""),
+        affiliations=escape(affiliations or ""), source_details=source_details,
+        link_label=link_label,
+    )
 
 def get_stars(score:float):
     full_star = '<span class="full-star">⭐</span>'
@@ -125,7 +133,22 @@ def render_email(papers:list[Paper]) -> str:
                 affiliations += ', ...'
         else:
             affiliations = 'Unknown Affiliation'
-        parts.append(get_block_html(p.title, authors, rate, p.tldr, p.pdf_url, affiliations))
+        source_details = ""
+        link = p.pdf_url or p.url
+        label = "PDF" if p.pdf_url else "Article"
+        if p.digest_score is not None:
+            source_details = f"<br><small>{escape(p.journal or p.source)}"
+            if p.impact_factor is not None:
+                source_details += f" | JIF ({JIF_YEAR}): {p.impact_factor:.1f}"
+                link, label = p.url, "Publisher"
+            source_details += f" | Digest score: {p.digest_score:.2f}/10</small>"
+        tldr = p.tldr
+        if p.journal and not (p.abstract or p.full_text):
+            tldr = "An abstract was unavailable in the supplied metadata."
+        parts.append(get_block_html(
+            p.title, authors, rate, tldr, link, affiliations,
+            source_details=source_details, link_label=label,
+        ))
 
     content = '<br>' + '</br><br>'.join(parts) + '</br>'
     return framework.replace('__CONTENT__', content)

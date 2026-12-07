@@ -153,7 +153,13 @@ def send_email(config:DictConfig, html:str):
     msg['From'] = _format_addr('Github Action <%s>' % sender)
     msg['To'] = _format_addr('You <%s>' % receiver)
     today = datetime.datetime.now().strftime('%Y/%m/%d')
-    msg['Subject'] = Header(f'Daily arXiv {today}', 'utf-8').encode()
+    subject = f"Daily arXiv {today}"
+    if config.get("executor", {}).get("digest", False):
+        from .digest import digest_window
+        start, end = digest_window()
+        last_day = end - datetime.timedelta(days=1)
+        subject = f"arXiv and journals | {start} to {last_day} UTC"
+    msg['Subject'] = Header(subject, 'utf-8').encode()
 
     try:
         server = smtplib.SMTP(smtp_server, smtp_port)
