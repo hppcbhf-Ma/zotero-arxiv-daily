@@ -49,6 +49,9 @@ reranker:
 
 executor:
   digest: false
+  digest_candidate_limits:
+    arxiv: 300
+    journals: 200
   preview: false
   debug: false # Whether to use debug mode. Example: true
   send_empty: false # Whether to send an empty email even if no new papers today. Example: true

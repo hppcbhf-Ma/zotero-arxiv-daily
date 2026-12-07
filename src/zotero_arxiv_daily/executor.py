@@ -1,10 +1,12 @@
+from collections import Counter
+
 from loguru import logger
 from pyzotero import zotero
 from omegaconf import DictConfig, ListConfig
 from .utils import glob_match
 from .retriever import get_retriever_cls
 from .protocol import CorpusPaper
-from .digest import MAX_PAPERS, combine_scores, deduplicate
+from .digest import MAX_PAPERS, combine_scores, deduplicate, preselect_papers
 from .retriever.arxiv_retriever import extract_full_text
 import random
 from datetime import datetime
@@ -112,6 +114,11 @@ class Executor:
         preview = self.config.executor.get("preview", False)
         if digest:
             all_papers = deduplicate(all_papers)
+            logger.info(f"After deduplication: {dict(Counter(p.source for p in all_papers))}")
+            all_papers = preselect_papers(
+                all_papers, self.config.executor.get("digest_candidate_limits", {})
+            )
+            logger.info(f"After topic screening: {dict(Counter(p.source for p in all_papers))}")
         reranked_papers = []
         if len(all_papers) > 0:
             logger.info("Reranking papers...")
@@ -129,7 +136,7 @@ class Executor:
                         p.full_text = extract_full_text(p.arxiv_record)
                     p.generate_tldr(self.openai_client, self.config.llm)
                     p.generate_affiliations(self.openai_client, self.config.llm)
-        elif not self.config.executor.send_empty:
+        elif not (digest and preview) and not self.config.executor.send_empty:
             logger.info("No new papers found. No email will be sent.")
             return
         if preview:

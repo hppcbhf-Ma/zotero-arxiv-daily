@@ -6,7 +6,7 @@ import pytest
 from omegaconf import OmegaConf
 
 from zotero_arxiv_daily.executor import Executor, normalize_path_patterns
-from zotero_arxiv_daily.protocol import CorpusPaper
+from zotero_arxiv_daily.protocol import CorpusPaper, Paper
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +146,55 @@ def test_fetch_zotero_corpus_paper_with_zero_collections(config, monkeypatch):
 # ---------------------------------------------------------------------------
 # E2E: Executor.run()
 # ---------------------------------------------------------------------------
+
+
+def test_digest_screens_and_limits_unique_candidates_before_reranking(monkeypatch):
+    from types import SimpleNamespace
+
+    from zotero_arxiv_daily.digest import preselect_papers
+
+    def paper(source, title, abstract="", doi=None):
+        return Paper(
+            source=source, title=title, authors=[], abstract=abstract,
+            url=f"https://example.org/{source}", doi=doi,
+            journal="Optica" if source == "journals" else None,
+        )
+
+    published = paper("journals", "Valley-Hall transport in photonic lattices", doi="10.1/test")
+    preprint = paper(
+        "arxiv", "Valley Hall transport in photonic lattices",
+        "We study optical transport in this lattice.", "https://doi.org/10.1/Test",
+    )
+    preprint.pdf_url = "https://example.org/preprint.pdf"
+    preprint.arxiv_record = object()
+    title_only = paper("arxiv", "Moiré flat bands in optical waveguides")
+    weaker_match = paper("arxiv", "Optical experiment", "We demonstrate SPDC in a waveguide.")
+    irrelevant = paper("arxiv", "Nonlinear dynamics in an ecosystem")
+    less_relevant_journal = paper("journals", "Letter", "We study cavity QED.")
+    assert preselect_papers([irrelevant, weaker_match, title_only], {}) == [title_only, weaker_match]
+
+    executor = _make_executor()
+    executor.config = OmegaConf.create({"executor": {
+        "digest": True, "preview": True, "digest_candidate_limits": {"arxiv": 1, "journals": 1},
+        "max_paper_num": 20, "send_empty": False,
+    }})
+    executor.retrievers = {
+        "arxiv": SimpleNamespace(retrieve_papers=lambda: [preprint, weaker_match, title_only, irrelevant]),
+        "journals": SimpleNamespace(retrieve_papers=lambda: [published, less_relevant_journal]),
+    }
+    monkeypatch.setattr(executor, "fetch_zotero_corpus", lambda: [
+        CorpusPaper(title="Reference", abstract="Optics", added_date=datetime(2026, 1, 1), paths=[]),
+    ])
+    sent_to_reranker = []
+    executor.reranker = SimpleNamespace(rerank=lambda papers, corpus: sent_to_reranker.extend(papers) or [])
+
+    executor.run()
+
+    assert sent_to_reranker == [published, title_only]
+    assert published.abstract == preprint.abstract
+    assert published.arxiv_record is preprint.arxiv_record
+    assert published.pdf_url == preprint.pdf_url
+    assert published.url == "https://example.org/journals"
 
 
 def test_run_end_to_end(config, monkeypatch):
