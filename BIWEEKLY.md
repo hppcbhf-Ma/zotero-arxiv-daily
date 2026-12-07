@@ -1,6 +1,6 @@
-## 双周文献推送
+## 每周文献推送
 
-工作流 **Biweekly arXiv and journal digest** 合并 arXiv 与 14 本期刊，按统一分数排序，最多发送 20 篇。默认从北京时间 **2026-12-14（周一）06:00** 起隔周运行。GitHub Actions 每周发起调度，脚本按固定锚点跳过中间周。计划任务每次查询连续且互不重叠的 14 个 UTC 日期，窗口在运行前约三天关闭，以给 arXiv 公告和期刊登记留出时间。arXiv 使用首次提交日期，期刊优先使用 Crossref 记录的在线出版日期，缺少完整在线日期时使用印刷出版日期。
+工作流 **Weekly arXiv and journal digest** 合并 arXiv 与 14 本期刊，按统一分数排序，最多发送 20 篇。定时推送安排在北京时间**每周一 06:00**。计划任务每次查询连续且互不重叠的 7 个 UTC 日期，窗口在运行前约三天关闭，以给 arXiv 公告和期刊登记留出时间。arXiv 使用首次提交日期，期刊优先使用 Crossref 记录的在线出版日期，缺少完整在线日期时使用印刷出版日期。
 
 ### 在已有 fork 上安装
 
@@ -15,7 +15,7 @@ source:
 
 主工作流固定启用 `arxiv` 和 `journals`。原 `executor.max_paper_num` 仍可设置更低的上限。比如原来填了 10，希望每期最多显示 20 篇时，把它改为 20。定时工作流须在 fork 的 Actions 页启用。
 
-在该工作流中点 **Run workflow** 可做预览。默认只抓取、去重和排序，日志会显示入选的两个来源的篇数。勾选 **Send the digest to the configured recipient** 才生成摘要和发送邮件。手动运行默认查看最近 14 个完整 UTC 日期。原 **Test** 工作流仍可用于测试原版设置。
+在该工作流中点 **Run workflow** 可做预览。默认只抓取、去重和排序，日志会显示入选的两个来源的篇数。勾选 **Send the digest to the configured recipient** 才生成摘要和发送邮件。手动运行默认查看最近 7 个完整 UTC 日期。原 **Test** 工作流仍可用于测试原版设置。
 
 ### 综合排序和摘要
 

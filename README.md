@@ -49,9 +49,9 @@
 ## 📷 Screenshot
 ![screenshot](./assets/screenshot.png)
 
-### Biweekly digest
+### Weekly digest
 
-This version adds a combined arXiv and journal digest. See [双周推送设置](BIWEEKLY.md) for the schedule, journal coverage, ranking, and deployment.
+This version adds a combined arXiv and journal digest. See [每周推送设置](BIWEEKLY.md) for the schedule, journal coverage, ranking, and deployment.
 
 ## 🚀 Usage
 ### Quick Start

@@ -1,4 +1,4 @@
-name: Biweekly arXiv and journal digest
+name: Weekly arXiv and journal digest
 on:
   workflow_dispatch:
     inputs:
@@ -20,36 +20,30 @@ jobs:
   calculate-and-send:
     runs-on: ubuntu-latest
     steps:
-      - name: Determine the two-week window
+      - name: Determine the weekly window
         id: window
         env:
           TRIGGER: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
-          from datetime import date, datetime, timedelta, timezone
+          from datetime import datetime, timedelta, timezone
           import os
 
-          anchor = date(2026, 12, 13)  # Sunday UTC, Monday 06:00 Asia/Shanghai
           today = datetime.now(timezone.utc).date()
           sunday = today - timedelta(days=(today.weekday() + 1) % 7)
-          eligible = sunday >= anchor and (sunday - anchor).days % 14 == 0
           scheduled = os.environ["TRIGGER"] == "schedule"
           cutoff = sunday - timedelta(days=2) if scheduled else today
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print(f"run={str(not scheduled or eligible).lower()}", file=output)
               print(f"end_date={cutoff.isoformat()}", file=output)
           PY
 
       - name: Checkout
-        if: steps.window.outputs.run == 'true'
         uses: actions/checkout@v6
 
       - name: Setup uv
-        if: steps.window.outputs.run == 'true'
         uses: astral-sh/setup-uv@v7
 
       - name: Run digest
-        if: steps.window.outputs.run == 'true'
         env:
           ZOTERO_ID: ${{ secrets.ZOTERO_ID }}
           ZOTERO_KEY: ${{ secrets.ZOTERO_KEY }}

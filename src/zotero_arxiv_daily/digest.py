@@ -1,4 +1,4 @@
-"""Date windows, deduplication, and ranking for the two-week digest."""
+"""Date windows, deduplication, and ranking for the weekly digest."""
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta, timezone
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .protocol import Paper
 
-PERIOD_DAYS = 14
+PERIOD_DAYS = 7
 MAX_PAPERS = 20
 IMPACT_WEIGHT = 0.15
 JIF_YEAR = 2025
